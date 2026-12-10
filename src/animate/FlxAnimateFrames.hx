@@ -109,50 +109,40 @@ class FlxAnimateFrames extends FlxAtlasFrames
 	 */
 	public function getSymbol(name:String, ?atlasInstance:AtlasInstanceJson):Null<SymbolItem>
 	{
-		if (dictionary.exists(name))
-		{
-			return dictionary.get(name);
-		}
-		else
-		{
-			if (name.contains("/")) // Look for the shortcut name if the symbol is contained in a folder
-			{
-				final shortcut:String = name.split("/").pop();
-				if (dictionary.exists(shortcut))
-					return dictionary.get(shortcut);
-			}
-		}
+		final symbolName:Null<String> = resolveSymbolName(name);
 
-		if (_isInlined)
+		if (symbolName != null)
 		{
-			var sd = _symbolDictionary;
-			if (sd != null)
+			if (dictionary.exists(symbolName))
+				return dictionary.get(symbolName);
+
+			if (_isInlined)
 			{
-				for (i in 0...sd.length)
+				var sd = _symbolDictionary;
+				if (sd != null)
 				{
-					var data = sd[i];
-					if (data.SN == name)
+					for (data in sd)
 					{
-						var timeline = new Timeline(data.TL, this, name);
-						return setSymbol(null, new SymbolItem(timeline));
+						if (data.SN == symbolName)
+						{
+							var timeline = new Timeline(data.TL, this, symbolName);
+							return setSymbol(symbolName, new SymbolItem(timeline));
+						}
 					}
 				}
 			}
-		}
-		else
-		{
-			if (_libraryList.contains(name))
+			else if (_libraryList != null && _libraryList.contains(symbolName))
 			{
-				var data:TimelineJson = Json.parse(getTextFromPath(path + "/LIBRARY/" + name + ".json"));
-				var timeline = new Timeline(data, this, name);
-				return setSymbol(null, new SymbolItem(timeline));
+				var data:TimelineJson = Json.parse(getTextFromPath(path + "/LIBRARY/" + symbolName + ".json"));
+				var timeline = new Timeline(data, this, symbolName);
+				return setSymbol(symbolName, new SymbolItem(timeline));
 			}
-		}
 
-		for (collection in addedCollections)
-		{
-			if (collection.dictionary.exists(name))
-				return collection.dictionary.get(name);
+			for (collection in addedCollections)
+			{
+				if (collection.dictionary.exists(symbolName))
+					return collection.dictionary.get(symbolName);
+			}
 		}
 
 		// Legacy check for Animate 2018 Texture Atlas
@@ -186,17 +176,146 @@ class FlxAnimateFrames extends FlxAtlasFrames
 	 */
 	public function existsSymbol(name:String):Bool
 	{
-		final existsBasic:Bool = dictionary.exists(name);
-		if (existsBasic)
+		return resolveSymbolName(name) != null;
+	}
+
+	/**
+	 * Resolves the actual name of a symbol item, allowing the use of "short names".
+	 *
+	 * Adobe Animate exports the symbols contained in folders with their whole path as the name
+	 * (``"Folder/Symbol"``), which means a plain ``"Symbol"`` lookup used to fail. This method keeps
+	 * the old behavior of looking up the shortcut of a folder path, and also does the opposite:
+	 * a short name gets resolved to a single folder-qualified symbol when there's no exact match.
+	 *
+	 * @param name Name of the symbol item to resolve, can be either the full or the short name.
+	 * @return Actual name of the symbol item inside the library, or ``null`` if it couldnt be resolved.
+	 */
+	public function resolveSymbolName(name:String):Null<String>
+	{
+		if (name == null)
+			return null;
+
+		final fullName:String = name.replace("\\", "/").trim();
+		if (fullName.length <= 0)
+			return null;
+
+		// Exact match always wins
+		if (_symbolDataExists(fullName))
+			return fullName;
+
+		final shortcut:String = _shortSymbolName(fullName);
+
+		// Look for the shortcut name if the symbol is contained in a folder
+		if (shortcut != fullName && _symbolDataExists(shortcut))
+			return shortcut;
+
+		// Look for a folder-qualified name if only the short name was given
+		return _findFoldedSymbolName(shortcut);
+	}
+
+	/**
+	 * Returns the last section of a symbol name, used to look up symbols contained in folders.
+	 */
+	inline function _shortSymbolName(name:String):String
+	{
+		final index:Int = name.lastIndexOf("/");
+		return (index < 0) ? name : name.substr(index + 1);
+	}
+
+	/**
+	 * Checks if the library has the data needed to create a symbol item with the given name.
+	 */
+	function _symbolDataExists(name:String):Bool
+	{
+		if (name == null || name.length <= 0)
+			return false;
+
+		if (dictionary.exists(name))
 			return true;
 
-		if (name.contains("/")) // Look for the shortcut name if the symbol is contained in a folder
+		if (_libraryList != null && _libraryList.contains(name))
+			return true;
+
+		if (_isInlined)
 		{
-			final shortcut:String = name.split("/").pop();
-			return dictionary.exists(shortcut);
+			var sd = _symbolDictionary;
+			if (sd != null)
+			{
+				for (data in sd)
+				{
+					if (data != null && data.SN == name)
+						return true;
+				}
+			}
+		}
+
+		for (collection in addedCollections)
+		{
+			if (collection != null && collection.dictionary.exists(name))
+				return true;
 		}
 
 		return false;
+	}
+
+	/**
+	 * Searches the whole library for a symbol whose short name matches the given one.
+	 * If more than one symbol matches, the first one in alphabetical order is used and a warning is logged.
+	 */
+	function _findFoldedSymbolName(shortcut:String):Null<String>
+	{
+		final matches:Array<String> = [];
+
+		for (key in dictionary.keys())
+		{
+			if (key != null && _shortSymbolName(key) == shortcut && !matches.contains(key))
+				matches.push(key);
+		}
+
+		if (_libraryList != null)
+		{
+			for (key in _libraryList)
+			{
+				if (key != null && _shortSymbolName(key) == shortcut && !matches.contains(key))
+					matches.push(key);
+			}
+		}
+
+		if (_isInlined)
+		{
+			var sd = _symbolDictionary;
+			if (sd != null)
+			{
+				for (data in sd)
+				{
+					if (data != null && data.SN != null && _shortSymbolName(data.SN) == shortcut && !matches.contains(data.SN))
+						matches.push(data.SN);
+				}
+			}
+		}
+
+		for (collection in addedCollections)
+		{
+			if (collection == null)
+				continue;
+
+			for (key in collection.dictionary.keys())
+			{
+				if (key != null && _shortSymbolName(key) == shortcut && !matches.contains(key))
+					matches.push(key);
+			}
+		}
+
+		if (matches.length <= 0)
+			return null;
+
+		if (matches.length > 1)
+		{
+			matches.sort((a, b) -> Reflect.compare(a, b));
+			FlxG.log.warn('Multiple symbols match the short name "$shortcut": ${matches.join(", ")}. Using "${matches[0]}".');
+		}
+
+		return matches[0];
 	}
 
 	/**
