@@ -76,6 +76,20 @@ class FlxAnimate extends FlxSprite
 	public var applyStageMatrix(default, set):Bool = false;
 
 	/**
+	 * Per-frame offset (pixels), consumed before scaling, mirroring Codename Engine's
+	 * `cne-flixel-animate`. CNE writes this on every `playAnim` from the animation's
+	 * `<anim x=".." y="..">` offsets; without it every CNE character animation offset
+	 * is silently dropped.
+	**/
+	public var frameOffset(default, null):FlxPoint = FlxPoint.get();
+
+	/**
+	 * Angle at which `frameOffset` was calculated. When it differs from `angle`, the
+	 * offset is rotated so it keeps pointing the same way relative to the sprite.
+	**/
+	public var frameOffsetAngle:Null<Float> = null;
+
+	/**
 	 * Whether to render the colored background rectangle found in Adobe Animate.
 	 * Only available for Texture Atlases exported using BetterTextureAtlas.
 	 * @see https://github.com/Dot-Stuff/BetterTextureAtlas
@@ -276,6 +290,19 @@ class FlxAnimate extends FlxSprite
 		}
 
 		matrix.translate(-origin.x, -origin.y);
+
+		if (frameOffsetAngle != null && frameOffsetAngle != angle)
+		{
+			var angleOff = (frameOffsetAngle - angle) * FlxAngle.TO_RAD;
+			var cos = Math.cos(angleOff), sin = Math.sin(angleOff);
+			// cos doesnt need to be negated
+			matrix.rotateWithTrig(cos, -sin);
+			matrix.translate(-frameOffset.x, -frameOffset.y);
+			matrix.rotateWithTrig(cos, sin);
+		}
+		else
+			matrix.translate(-frameOffset.x, -frameOffset.y);
+
 		matrix.scale(scale.x, scale.y);
 
 		if (angle != 0)
