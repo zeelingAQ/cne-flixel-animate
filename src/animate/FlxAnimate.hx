@@ -83,11 +83,7 @@ class FlxAnimate extends FlxSprite
 	**/
 	public var frameOffset(default, null):FlxPoint = FlxPoint.get();
 
-	/**
-	 * Angle at which `frameOffset` was calculated. When it differs from `angle`, the
-	 * offset is rotated so it keeps pointing the same way relative to the sprite.
-	**/
-	public var frameOffsetAngle:Null<Float> = null;
+	// frameOffsetAngle 由 flixel.FlxSprite 提供（CNE 兼容字段在那里补过），这里不再声明。
 
 	/**
 	 * Whether to render the colored background rectangle found in Adobe Animate.
@@ -291,7 +287,7 @@ class FlxAnimate extends FlxSprite
 
 		matrix.translate(-origin.x, -origin.y);
 
-		if (frameOffsetAngle != null && frameOffsetAngle != angle)
+		if (frameOffsetAngle != angle)
 		{
 			var angleOff = (frameOffsetAngle - angle) * FlxAngle.TO_RAD;
 			var cos = Math.cos(angleOff), sin = Math.sin(angleOff);
